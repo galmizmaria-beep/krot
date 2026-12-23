@@ -2,10 +2,56 @@ import {defaultProject,holeLayouts} from './defaults.js';
 import {translations,languageNames,phraseTranslations} from './i18n.js';
 
 const clone=o=>JSON.parse(JSON.stringify(o));
-const BUILD_VERSION='2026.12.23.20';
+const BUILD_VERSION='2026.12.23.21';
 const ART=window.GAME_ART||{};
 const embedded=Boolean(window.KROT_EMBEDDED_PROJECT||window.KROT_PLAYER)||new URLSearchParams(location.search).get('mode')==='game';
-const savedRaw=(()=>{if(embedded)return null;try{return localStorage.getItem('whackProject')}catch{return null}})();
+// Keep existing small saves readable. Switch to IndexedDB only after the
+// project outgrows localStorage, and keep using it for subsequent edits.
+let useIndexedSave=false,saveRevision=0,saveQueue=Promise.resolve();
+function indexedSave(action,raw){
+  return new Promise((resolve,reject)=>{
+    const open=indexedDB.open('krot-editor',1);
+    open.onupgradeneeded=()=>open.result.createObjectStore('projects');
+    open.onerror=()=>reject(open.error);
+    open.onsuccess=()=>{
+      const db=open.result;
+      try{
+        const tx=db.transaction('projects',action==='get'?'readonly':'readwrite');
+        const store=tx.objectStore('projects');
+        const request=action==='put'?store.put(raw,'whackProject'):store[action]('whackProject');
+        tx.oncomplete=()=>resolve(request.result);
+        tx.onabort=()=>reject(tx.error);
+      }catch(error){reject(error)}
+      finally{db.close()}
+    };
+  });
+}
+async function loadAutosave(){
+  try{
+    const raw=localStorage.getItem('whackProject');
+    if(raw)return raw;
+  }catch{useIndexedSave=true}
+  try{
+    const raw=await indexedSave('get');
+    if(raw)useIndexedSave=true;
+    return raw||null;
+  }catch{return null}
+}
+async function storeAutosave(raw){
+  if(!useIndexedSave){
+    try{localStorage.setItem('whackProject',raw);return}catch{}
+  }
+  await indexedSave('put',raw);
+  // The last working copy stays intact until the new transaction commits.
+  if(!useIndexedSave)localStorage.removeItem('whackProject');
+  useIndexedSave=true;
+}
+async function deleteAutosave(){
+  if(useIndexedSave)await indexedSave('delete');
+  else localStorage.removeItem('whackProject');
+  location.reload();
+}
+const savedRaw=embedded?null:await loadAutosave();
 const incomingProject=window.KROT_EMBEDDED_PROJECT||(location.hash.startsWith('#z=')?await decodeCompactPayload(location.hash.slice(3)):null);
 let project=(()=>{try{return {...clone(defaultProject),...(incomingProject||JSON.parse(savedRaw))}}catch{return clone(defaultProject)}})();
 project.design.screens.title.windowOpacity??=defaultProject.design.screens.title.windowOpacity;
@@ -51,10 +97,35 @@ const holePalettes={stones:['#a77a52','#52351f','#160e0a'],neon:['#c66cff','#442
 function holeAsset(style){if(ART.holes?.[style])return ART.holes[style];const [rim,mid,dark]=holePalettes[style]||holePalettes.stones,svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 170"><ellipse cx="150" cy="86" rx="145" ry="76" fill="${rim}"/><ellipse cx="150" cy="84" rx="105" ry="49" fill="${mid}"/><ellipse cx="150" cy="80" rx="82" ry="34" fill="${dark}"/></svg>`;return `data:image/svg+xml,${encodeURIComponent(svg)}`}
 function atlasStyle(kind,index){const col=index%3,row=Math.floor(index/3),x=col*50,y=row*100;return `background-image:url(${ART[kind]});background-size:300% 200%;background-position:${x}% ${y}%;background-repeat:no-repeat`}
 
-function save(push=true){ui.save='Сохранение…';if(push){history=history.slice(0,historyIndex+1);history.push(clone(project));historyIndex=history.length-1}renderTop();clearTimeout(save.t);save.t=setTimeout(()=>{
-  try{localStorage.setItem('whackProject',JSON.stringify(project));ui.save='Сохранено'}
-  catch{ui.save='Ошибка сохранения';toast('Не удалось сохранить в браузере. Сохраните проект через «Проект» → «Экспорт JSON».')}
-  renderTop()},450)}
+function save(push=true){
+  if(push){history=history.slice(0,historyIndex+1);history.push(clone(project));historyIndex=history.length-1}
+  ui.save='Сохранение…';
+  renderTop();
+  saveRevision++;
+  clearTimeout(save.t);
+  save.t=setTimeout(flushAutosave,450);
+}
+function flushAutosave(){
+  clearTimeout(save.t);
+  save.t=null;
+  const revision=saveRevision;
+  saveQueue=saveQueue.then(async()=>{
+    if(revision!==saveRevision)return;
+    try{
+      await storeAutosave(JSON.stringify(project));
+      if(revision===saveRevision)ui.save='Сохранено';
+    }catch{
+      if(revision!==saveRevision)return;
+      ui.save='Ошибка сохранения';
+      toast('Не удалось сохранить в браузере. Сохраните проект через «Проект» → «Экспорт JSON».');
+    }
+    renderTop();
+  });
+  return saveQueue;
+}
+if(!embedded)document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&save.t)flushAutosave();
+});
 function set(path,value,push=true){let o=project;const keys=path.split('.');keys.slice(0,-1).forEach(k=>o=o[k]);o[keys.at(-1)]=value;save(push);render()}
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function field(label,path,type='text',extra=''){const value=path.split('.').reduce((o,k)=>o[k],project);return `<label class="field"><span>${label}</span><input type="${type}" data-path="${path}" value="${esc(value)}" ${extra}></label>`}
@@ -94,10 +165,10 @@ function featureNumber(label,key,scope,value,min,max,step=1){return `<label clas
 function featureToggle(label,key,scope,value){return `<label class="feature-check"><input type="checkbox" data-feature-key="${key}" data-feature-scope="${esc(scope)}" ${value?'checked':''}>${label}</label>`}
 function featureRewardControls(r,scope){
   const id=esc(scope),preview=!!(r.enabled&&r.images.length);
-  return `${featureToggle('Показывать дополнительное изображение после правильного ответа','enabled',scope,r.enabled)}
-  <p class="library-status">Не заменяет анимацию самого героя после удара. Награда появляется только за верное выполнение задания.</p>
+  return `${featureToggle('Показывать награду на месте предмета','enabled',scope,r.enabled)}
+  <p class="library-status">После удара на месте предмета откроется задание. При верном ответе там появится картинка. Для точного совпадения оставьте оба сдвига равными нулю.</p>
   <div class="feature-image-list">${r.images.map((image,i)=>`<div class="feature-image"><img src="${esc(image)}" alt="Награда ${i+1}" loading="lazy"><button class="mini" data-feature-action="remove-image" data-feature-scope="${id}" data-feature-index="${i}" title="Удалить награду">×</button></div>`).join('')}</div>
-  <label class="upload">＋ Добавить изображения / GIF<input hidden type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" data-feature-upload="reward" data-feature-scope="${id}"></label>
+  <label class="upload reward-upload" tabindex="0">＋ Добавить награду<small>PNG, JPG, WebP или GIF · Вставка — Ctrl+V или ⌘V</small><input hidden type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" data-feature-upload="reward" data-feature-scope="${id}"></label>
   ${featureSelect('Порядок показа','selection',scope,r.selection,{ordered:'По порядку',random:'Случайно'})}
   ${featureSelect('Эффект появления','effect',scope,r.effect,FEATURE_EFFECTS)}
   <div class="row">${featureNumber('Продолжительность, мс','duration',scope,r.duration,300,6000,100)}${featureNumber('Масштаб награды','scale',scope,r.scale,.3,3,.1)}</div>
@@ -129,9 +200,14 @@ function featureFreeObjectsPanel(){
   <div class="row"><button class="btn" data-feature-action="copy-object" data-feature-scope="${scope}">⧉ Копировать</button><button class="btn" data-feature-action="delete-object" data-feature-scope="${scope}">Удалить</button></div>`);
 }
 function featureNewObject(from){
-  const p=project.playfield.objects,o=from?{...clone(from),id:featureId(),name:from.name+' (копия)',x:Math.min(97,from.x+5),y:Math.min(96,from.y+5)}:{id:featureId(),name:'Предмет '+(p.length+1),image:'',x:Math.min(90,20+(p.length%4)*20),y:Math.min(85,30+Math.floor(p.length/4)%3*25),size:15,questionId:null,reward:null,after:'hide'};p.push(o);ui.freeObjectId=o.id;return o;
+  const p=project.playfield.objects,o=from?{...clone(from),id:featureId(),name:from.name+' (копия)',x:Math.min(97,from.x+5),y:Math.min(96,from.y+5)}:{id:featureId(),name:'Предмет '+(p.length+1),image:'',x:Math.min(90,20+(p.length%4)*20),y:Math.min(85,30+Math.floor(p.length/4)%3*25),size:15,questionId:null,reward:null,after:'keep'};p.push(o);ui.freeObjectId=o.id;return o;
 }
-function featureStopPreview(){clearTimeout(ui.featurePreviewTimer);ui.featurePreview=null;document.querySelector('.feature-reward-preview')?.remove()}
+function featureStopPreview(){
+  clearTimeout(ui.featurePreviewTimer);
+  ui.featurePreview=null;
+  document.querySelector('.feature-reward-preview')?.remove();
+  document.querySelector('.preview-replaced')?.classList.remove('preview-replaced');
+}
 function featureClick(el){
   const a=el.dataset.featureAction;if(!a)return false;
   const scope=el.dataset.featureScope,o=project.playfield.objects.find(o=>o.id===scope);
@@ -139,7 +215,7 @@ function featureClick(el){
   if(a==='preview-reward'){
     const r=featureReward(scope);if(!r?.enabled||!r.images.length)return true;
     featureStopPreview();ui.screen='game';ui.featurePreview={scope,image:r.images[r.selection==='random'?Math.floor(Math.random()*r.images.length):(ui.featurePreviewIndex||0)%r.images.length]};ui.featurePreviewIndex=(ui.featurePreviewIndex||0)+1;
-    renderPreview();if(r.sound)sound('correct');ui.featurePreviewTimer=setTimeout(featureStopPreview,r.duration);return true;
+    renderPreview();if(r.sound)sound('reward');ui.featurePreviewTimer=setTimeout(featureStopPreview,r.duration);return true;
   }
   featureStopPreview();
   if(a==='mode'){project.playfield.mode=el.dataset.featureMode;ui.tab='game';ui.screen='game';ui.objectTool=project.playfield.mode==='free'?'free':'holes'}
@@ -170,30 +246,34 @@ function featureChange(el){
   }
   featureStopPreview();save();if(el.type==='number'||el.dataset.featureObjectKey==='name'){if(o&&el.dataset.featureObjectKey==='name'){const b=[...document.querySelectorAll('[data-feature-action="select-object"]')].find(x=>x.dataset.featureScope===o.id);if(b){b.title=o.name;b.querySelector('span').textContent=o.name}}renderPreview()}else render();return true;
 }
-async function featureUpload(el){
-  const files=Array.from(el.files||[]);if(!files.length)return;
+async function featureUpload(el,files=Array.from(el.files||[])){
+  if(el.disabled||!files.length)return;
   if(ui.testing){toast('Остановите тест игры перед загрузкой изображений.');return}
   const scope=el.dataset.featureScope,kind=el.dataset.featureUpload,owner=project,object=project.playfield.objects.find(o=>o.id===scope),reward=kind==='reward'?featureReward(scope):null;
   el.value='';el.disabled=true;toast('Загрузка изображений…');
   try{
     const images=[];
     for(const file of files){if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type))throw Error('Нужен PNG, JPG, WebP или GIF');
-      // Keep the original transparencies and animated GIF / WebP frames.
-      // JPEG/PNG are compressed by the existing editor image helper.
-      const raw=/image\/(gif|webp)/.test(file.type);
-      images.push(raw?await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)}):await compressImage(file,1200));
+      images.push(await compressImage(file,1200,true));
     }
     if(project!==owner||kind==='object'&&!project.playfield.objects.includes(object)||kind==='reward'&&featureReward(scope)!==reward)return;
-    if(kind==='reward'&&reward){reward.images.push(...images);reward.enabled=true}else if(object)object.image=images[0];
+    if(kind==='reward'&&reward){
+      reward.images.push(...images);reward.enabled=true;
+    }else if(object)object.image=images[0];
     save();render();toast('Изображения загружены');
   }catch(error){toast(error.message||'Не удалось загрузить изображение')}finally{el.disabled=false}
 }
 function bindFeaturePreview(){
   const stage=$('#stage');if(!stage||ui.testing)return;
   if(ui.featurePreview&&ui.screen==='game'){
-    const r=featureReward(ui.featurePreview.scope),o=project.playfield.objects.find(o=>o.id===ui.featurePreview.scope),origin=o||project.editorLayout.hero;
+    const r=featureReward(ui.featurePreview.scope);
+    const object=fieldMode()==='free'?featureSelected():null;
+    const origin=object||project.editorLayout.hero;
     if(r?.enabled){
-      stage.insertAdjacentHTML('beforeend',`<div class="feature-reward-preview feature-reward-${r.effect}" style="left:${origin.x+r.offsetX}%;top:${origin.y+r.offsetY}%;width:${(origin.size||14)*r.scale}%;--feature-duration:${r.duration}ms"><img src="${esc(ui.featurePreview.image)}" alt="Предпросмотр награды"></div>`);
+      const target=object?[...stage.querySelectorAll('[data-free-object]')].find(el=>el.dataset.freeObject===object.id):stage.querySelector('[data-selection="hero"]');
+      target?.classList.add('preview-replaced');
+      const reward=rewardAt(origin,r,ui.featurePreview.image);
+      stage.insertAdjacentHTML('beforeend',rewardArtwork(reward,true));
     }
   }
   if(project.playfield.mode!=='free'||ui.screen!=='game')return;
@@ -285,8 +365,10 @@ function playfieldHTML(){
   }).join('');
 }
 function rewardHTML(){
-  const r=ui.reward;if(!ui.testing||!r)return '';
-  return '<div class="stage-reward reward-'+r.effect+'" aria-live="polite" style="left:'+r.x+'%;top:'+r.y+'%;width:'+r.size+'%;--reward-duration:'+r.duration+'ms"><div class="reward-art"><img alt="" src="'+esc(r.image)+'"></div></div>';
+  return ui.testing&&ui.reward?rewardArtwork(ui.reward):'';
+}
+function rewardArtwork(r,preview=false){
+  return '<div class="stage-reward '+(preview?'feature-reward-preview ':'')+'reward-'+r.effect+'" aria-live="polite" style="left:'+r.x+'%;top:'+r.y+'%;width:'+r.size+'%;--reward-duration:'+r.duration+'ms"><div class="reward-art"><img alt="" src="'+esc(r.image)+'"></div></div>';
 }
 function freeProgressText(){
   const total=freeObjects().length,found=ui.testing?Object.keys(ui.opened||{}).length+(ui.reward&&ui.pendingHit?.object&&!ui.opened?.[ui.pendingHit.object.id]?1:0):0;
@@ -305,12 +387,26 @@ function headingStyle(name){const s=project.design.screens?.[name]||defaultProje
 function buttonStyle(name){const s=project.design.screens?.[name]||defaultProject.design.screens[name];return `background:${s.button};color:${s.buttonText};box-shadow:0 8px 22px ${s.buttonGlow}88`}
 function titleHTML(){const s=project.design.screens?.title||defaultProject.design.screens.title;return `<div class="title-screen" style="background:${colorAlpha('#111831',s.slideOverlayOpacity??.82)}"><div class="hero-card" style="${boxStyle('title')}"><div class="mascot-pop title-mascot">${visual(project.characters[0])}</div><h2 style="${headingStyle('title')}">${esc(project.meta.title)}</h2><p style="font-size:${s.subtitleSize||20}px;color:${s.subtitleColor||s.text}">${esc(project.screens.subtitle)}</p><p style="font-size:${s.instructionSize||12}px;color:${s.instructionColor||s.text}">${esc(project.screens.instruction)}</p><button class="big-btn" style="${buttonStyle('title')}" data-action="play">${esc(project.screens.playButton)}</button></div></div>`}
 function endHTML(lose=false){const n=lose?'lose':'win';return `<div class="end-screen"><div class="hero-card" style="${boxStyle(n)}">${gameImage(project.screens[n+'Image'])||`<div style="font-size:52px">${lose?'💔':'🏆'}</div>`}<h2 style="${headingStyle(n)}">${esc(lose?project.screens.loseTitle:project.screens.winTitle)}</h2><p>${gt('result')}: <strong>${ui.score}</strong> ${gt('points')}</p>${fieldMode()==='free'?'<p>'+esc(freeProgressText())+'</p>':''}<button class="big-btn" style="${buttonStyle(n)}" data-action="play">${gt('again')}</button></div></div>`}
-function questionHTML(){const q=ui.question||project.questions[0];if(!q)return'';const s=project.design.screens.question,answerStyle=`font-size:${s.answerSize||16}px`,input=q.type==='input'?`<input class="question-input" style="background:${s.inputBackground};${answerStyle}" id="answerInput" placeholder="${gt('answerPlaceholder')}">`:`<div class="answers">${q.options.map(o=>`<button class="answer ${ui.selected.includes(o)?'selected':''}" style="background:${s.answerBackground};${answerStyle}" data-answer="${esc(o)}">${q.type==='order'&&ui.selected.includes(o)?`${ui.selected.indexOf(o)+1}. `:''}${esc(o)}</button>`).join('')}</div>`;return `<div class="question-modal"><div class="question-card" style="${boxStyle('question')}"><h3>❓ ${gt('task')}</h3><h2 style="${headingStyle('question')}">${esc(q.text)}</h2>${gameImage(q.image)}${input}<button class="btn primary" style="margin-top:14px;width:100%;${buttonStyle('question')}" data-action="check">${gt('check')}</button></div></div>`}
-function feedbackHTML(ok){const n=ok?'correct':'wrong',points=ui.lastQuestionPoints||project.questions[0]?.points||0;return `<div class="question-modal"><div class="question-card" style="text-align:center;${boxStyle(n)}"><div style="font-size:52px">${ok?'✅':'❌'}</div><h2 style="${headingStyle(n)}">${esc(ok?project.screens.correctTitle:project.screens.wrongTitle)}</h2><p>${ok?`+${points} ${gt('points')}`:'Будь внимательнее'}</p></div></div>`}
+function questionOverlay(){
+  const target=ui.testing&&ui.pendingHit;
+  if(!target)return '<div class="question-modal">';
+  return `<div class="question-modal at-target" style="--target-x:${target.x}cqw;--target-y:${target.y}cqh">`;
+}
+function questionHTML(){const q=ui.question||project.questions[0];if(!q)return'';const s=project.design.screens.question,answerStyle=`font-size:${s.answerSize||16}px`,input=q.type==='input'?`<input class="question-input" style="background:${s.inputBackground};${answerStyle}" id="answerInput" placeholder="${gt('answerPlaceholder')}">`:`<div class="answers">${q.options.map(o=>`<button class="answer ${ui.selected.includes(o)?'selected':''}" style="background:${s.answerBackground};${answerStyle}" data-answer="${esc(o)}">${q.type==='order'&&ui.selected.includes(o)?`${ui.selected.indexOf(o)+1}. `:''}${esc(o)}</button>`).join('')}</div>`;return `${questionOverlay()}<div class="question-card" style="${boxStyle('question')}"><h3>❓ ${gt('task')}</h3><h2 style="${headingStyle('question')}">${esc(q.text)}</h2>${gameImage(q.image)}${input}<button class="btn primary" style="margin-top:14px;width:100%;${buttonStyle('question')}" data-action="check">${gt('check')}</button></div></div>`}
+function feedbackHTML(ok){const n=ok?'correct':'wrong',points=ui.lastQuestionPoints||project.questions[0]?.points||0;return `${questionOverlay()}<div class="question-card" style="text-align:center;${boxStyle(n)}"><div style="font-size:52px">${ok?'✅':'❌'}</div><h2 style="${headingStyle(n)}">${esc(ok?project.screens.correctTitle:project.screens.wrongTitle)}</h2><p>${ok?`+${points} ${gt('points')}`:'Будь внимательнее'}</p></div></div>`}
 const fmt=s=>`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
 
 function updateControl(target){const p=target.dataset.path;if(!p)return;const v=target.type==='number'||target.type==='range'?+target.value:target.value;let o=project,ks=p.split('.');ks.slice(0,-1).forEach(k=>o=o[k]);o[ks.at(-1)]=v;if(p==='hitItem.size')project.editorLayout.hammer.size=Math.max(10,Math.min(58,v/5));if(p==='characters.0.scale')project.editorLayout.hero.size=14*v;if(p==='characters.2.scale')project.editorLayout.danger.size=14*v;if(p.startsWith('design.hud.')||p==='game.lifeIcon')ui.screen='hud';else if(p==='hitItem.exitAnimation'){ui.tab='characters';ui.screen='game'}else if(p.startsWith('design.screens.'))ui.screen=ks[2];else if(p.startsWith('screens.correct'))ui.screen='correct';else if(p.startsWith('screens.wrong'))ui.screen='wrong';else if(p.startsWith('screens.win'))ui.screen='win';else if(p.startsWith('screens.lose'))ui.screen='lose';else if(p.startsWith('screens.')||p==='meta.title'||p==='meta.subtitle')ui.screen='title';save(false);renderPreview()}
 function bind(){if(bind.ready)return;bind.ready=true;
+ document.addEventListener('paste',e=>{
+   if(embedded||e.defaultPrevented||$('#overlay .dialog'))return;
+   const input=$('[data-feature-upload="reward"]');
+   if(!input)return;
+   const files=Array.from(e.clipboardData?.files||[]).filter(file=>file.type.startsWith('image/'));
+   if(!files.length)return;
+   e.preventDefault();
+   featureUpload(input,files);
+ });
  document.addEventListener('pointerdown',unlockAudio,{capture:true,once:true});
  document.addEventListener('click',e=>{const t=e.target.closest('button,[data-upload]');if(!t)return;
   if(t.dataset.featureAction&&featureClick(t))return;
@@ -389,7 +485,23 @@ function gameImage(src){
 }
 
 async function upload(input,type){const file=input.files[0];if(!file)return;if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type))return toast('Нужен PNG, JPG, WebP или GIF');toast(file.type==='image/gif'?'GIF сохраняется с анимацией':'Сжимаю изображение…');const data=await compressImage(file,type==='background'?1600:600);if(type==='background')project.background.custom=data;else if(type==='hammer')project.hitItem.image=data;else{const target=ui.objectTool==='danger'?(project.characters.find(c=>c.kind==='danger')||project.characters[2]):project.characters[0];target.image=data;target.name=file.name;delete target.artIndex;delete target.toolArtIndex;if(ui.objectTool==='hero')ui.heroAnimationPreview=false}save();render();toast(type==='character'?'Персонаж загружен и выбран':'Изображение оптимизировано')}
-function compressImage(file,maxSize){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>{const img=new Image();img.onload=()=>{if(file.type==='image/gif')return resolve(r.result);const ratio=Math.min(1,maxSize/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*ratio));c.height=Math.max(1,Math.round(img.height*ratio));c.getContext('2d').drawImage(img,0,0,c.width,c.height);resolve(c.toDataURL('image/webp',.78))};img.onerror=reject;img.src=r.result};r.onerror=reject;r.readAsDataURL(file)})}
+async function compressImage(file,maxSize,preserveWebP=false){
+  const data=await blobDataURL(file);
+  const img=new Image();
+  await new Promise((resolve,reject)=>{
+    img.onload=resolve;
+    img.onerror=()=>reject(Error('Не удалось прочитать изображение. Проверьте файл.'));
+    img.src=data;
+  });
+  if(file.type==='image/gif'||(preserveWebP&&file.type==='image/webp'))return data;
+  const ratio=Math.min(1,maxSize/Math.max(img.width,img.height)),canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(img.width*ratio));
+  canvas.height=Math.max(1,Math.round(img.height*ratio));
+  canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+  const result=canvas.toDataURL('image/webp',.78);
+  if(!result.startsWith('data:image/'))throw Error('Не удалось обработать картинку. Выберите файл меньшего размера.');
+  return result;
+}
 function bindStageDrag(){document.querySelectorAll('[data-hole-delete]').forEach(b=>b.onclick=e=>{e.stopPropagation();if(project.holes.length<=1)return toast('Нужна хотя бы одна лунка');project.holes.splice(+b.dataset.holeDelete,1);save();render()});document.querySelectorAll('.hole.edit').forEach(el=>el.onpointerdown=e=>{if(e.target.closest('[data-hole-delete]'))return;const i=+el.dataset.hole,stage=$('#stage'),h=project.holes[i],resize=!!e.target.closest('[data-hole-resize]'),r=stage.getBoundingClientRect(),sx=e.clientX,start={...h};e.preventDefault();el.setPointerCapture(e.pointerId);el.onpointermove=ev=>{if(resize){h.size=Math.max(8,Math.min(32,(start.size||16)+(ev.clientX-sx)/r.width*100));el.style.width=h.size+'%'}else{h.x=Math.max(4,Math.min(96,(ev.clientX-r.left)/r.width*100));h.y=Math.max(12,Math.min(94,(ev.clientY-r.top)/r.height*100));el.style.left=h.x+'%';el.style.top=h.y+'%'}};el.onpointerup=()=>{save();renderPreview()}})}
 function bindHammerControl(){const hammer=document.querySelector('[data-hammer-control]'),stage=$('#stage');if(!hammer||!stage||!ui.testing)return;hammer.onpointerdown=e=>{e.preventDefault();ui.hammerHeld=true;hammer.classList.add('held');hammer.setPointerCapture(e.pointerId);const move=ev=>{const r=stage.getBoundingClientRect();ui.hammerCursor={x:Math.max(3,Math.min(97,(ev.clientX-r.left)/r.width*100)),y:Math.max(8,Math.min(97,(ev.clientY-r.top)/r.height*100))};hammer.style.left=ui.hammerCursor.x+'%';hammer.style.top=ui.hammerCursor.y+'%';const hitPadding=Math.max(42,r.width*.035),target=[...document.querySelectorAll('[data-hit]')].find(x=>{const b=x.getBoundingClientRect();return ev.clientX>b.left-hitPadding&&ev.clientX<b.right+hitPadding&&ev.clientY>b.top-hitPadding&&ev.clientY<b.bottom+hitPadding});if(target){ui.hammerHeld=false;hit(target.dataset.hit,ev)}};hammer.onpointermove=move;hammer.onpointerup=ev=>{if(!ui.hammerHeld)return;move(ev);ui.hammerHeld=false;hammer.classList.remove('held');renderPreview()}}}
 function bindSelectionControl(){const box=document.querySelector('[data-selection]'),stage=$('#stage');if(!box||!stage)return;box.onpointerdown=e=>{e.preventDefault();const kind=box.dataset.selection,p=project.editorLayout[kind],resize=!!e.target.closest('[data-resize]'),r=stage.getBoundingClientRect(),sx=e.clientX,sy=e.clientY,start={...p};box.setPointerCapture(e.pointerId);box.onpointermove=ev=>{if(resize){p.size=Math.max(6,Math.min(58,start.size+(ev.clientX-sx)/r.width*100));box.style.width=p.size+'%';if(kind==='hammer')project.hitItem.size=Math.round(p.size*5);if(kind==='hero')project.characters[0].scale=+(p.size/14).toFixed(2);if(kind==='danger')(project.characters.find(c=>c.kind==='danger')||project.characters[2]).scale=+(p.size/14).toFixed(2)}else{p.x=Math.max(3,Math.min(97,start.x+(ev.clientX-sx)/r.width*100));p.y=Math.max(5,Math.min(95,start.y+(ev.clientY-sy)/r.height*100));box.style.left=p.x+'%';box.style.top=p.y+'%'}};box.onpointerup=()=>{if(kind==='hero'||kind==='danger'){const nearest=project.holes.reduce((best,h)=>Math.hypot(h.x-p.x,h.y-p.y)<Math.hypot(best.x-p.x,best.y-p.y)?h:best,project.holes[0]);project.objectOffsets[kind]={x:+(p.x-nearest.x).toFixed(3),y:+(p.y-nearest.y).toFixed(3)}}save();renderPreview()}}}
@@ -397,7 +509,7 @@ function bindSelectionControl(){const box=document.querySelector('[data-selectio
 function resetPlayState(){
   ui.active=[];ui.question=null;ui.selected=[];ui.pendingHit=null;ui.reward=null;ui.opened=Object.create(null);ui.rewardCount=0;ui.rewardIndex=0;ui.freeQuestions=Object.create(null);ui.hammer=null;ui.fx=null;ui.hammerHeld=false;ui.questionsAnswered=0;
 }
-function startGame(){clearTimers();if(!project.screens.showTitle)return startPlaying();ui.testing=true;ui.screen='title';ui.gameState='TITLE';ui.score=0;ui.lives=project.game.lives;ui.time=project.game.duration;resetPlayState();renderPreview()}
+function startGame(){featureStopPreview();clearTimers();if(!project.screens.showTitle)return startPlaying();ui.testing=true;ui.screen='title';ui.gameState='TITLE';ui.score=0;ui.lives=project.game.lives;ui.time=project.game.duration;resetPlayState();renderPreview()}
 function stopGame(){clearTimers();ui.testing=false;ui.gameState='TITLE';ui.screen='game';resetPlayState();renderPreview()}
 function shuffledQuestions(){const list=project.questions.slice();for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]]}return list}
 function nextQuestion(){return ui.questionQueue.shift()||null}
@@ -407,7 +519,7 @@ function assignFreeQuestions(){
   freeObjects().forEach(o=>{ui.freeQuestions[o.id]=project.questions.find(q=>q.id===o.questionId)||unassigned[n++]||list[(n-1)%list.length]||null});
 }
 function startPlaying(){
-  clearTimers();unlockAudio();sound('spawn');ui.testing=true;ui.screen='game';ui.gameState='PLAYING';ui.score=0;ui.lives=project.game.lives;ui.time=project.game.duration;resetPlayState();ui.questionQueue=shuffledQuestions();
+  featureStopPreview();clearTimers();unlockAudio();sound('spawn');ui.testing=true;ui.screen='game';ui.gameState='PLAYING';ui.score=0;ui.lives=project.game.lives;ui.time=project.game.duration;resetPlayState();ui.questionQueue=shuffledQuestions();
   if(fieldMode()==='free'){
     assignFreeQuestions();
     if(!freeObjects().length||!project.questions.length){if(!embedded)toast('Добавьте предметы и задания, чтобы начать игру');return finish(true)}
@@ -449,7 +561,8 @@ function hit(id,e){
   const q=normal?(free?ui.freeQuestions[obj.id]:nextQuestion()):null;if(normal&&!q)return;
   const size=free?obj.size:project.editorLayout[kind]?.size||14,delta=c?.kind==='danger'?-Math.abs(c.points||10):c?.kind==='bonus'?(+c.points||0):0;
   ui.pendingHit={id:a?.id,object:obj,question:q,x:h.x+off.x,y:h.y+off.y,size};ui.gameState='HIT';
-  if(a)a.hit=true;sound('hit');ui.hammer={x:h.x,y:h.y};ui.fx={x:h.x,y:h.y,text:delta?(delta>0?'+':'')+delta:''};ui.score=Math.max(0,ui.score+delta);
+  const {x,y}=ui.pendingHit;
+  if(a)a.hit=true;sound('hit');ui.hammer={x,y};ui.fx={x,y,text:delta?(delta>0?'+':'')+delta:''};ui.score=Math.max(0,ui.score+delta);
   if(c?.kind==='danger'){ui.lives--;sound('wrong')}renderPreview();
   later(()=>{ui.hammer=null;ui.fx=null;if(a)ui.active=ui.active.filter(x=>x.id!==a.id);
     if(ui.lives<=0)return finish(true);
@@ -460,10 +573,14 @@ function hit(id,e){
 }
 function selectAnswer(v){const q=ui.question;if(!q)return;const scrollTop=$('.question-card')?.scrollTop||0;if(q.type==='single')ui.selected=[v];else if(q.type==='multiple')ui.selected=ui.selected.includes(v)?ui.selected.filter(x=>x!==v):[...ui.selected,v];else if(q.type==='order')ui.selected=ui.selected.includes(v)?ui.selected.filter(x=>x!==v):[...ui.selected,v];renderPreview();const card=$('.question-card');if(card)card.scrollTop=scrollTop}
 function pickReward(pending){
-  const cfg=rewardConfig(pending?.object);if(!cfg)return null;
+  if(!pending)return null;
+  const cfg=rewardConfig(pending.object);if(!cfg)return null;
   const images=cfg.images.filter(Boolean),perObject=!!pending.object?.reward,index=cfg.selection==='random'?Math.floor(Math.random()*images.length):perObject?0:ui.rewardIndex++%images.length;
+  return rewardAt(pending,cfg,images[index]);
+}
+function rewardAt(pending,cfg,image){
   const duration=Math.max(100,Math.min(15000,+cfg.duration||1500)),effect=['hatch','rise','flash','fly','transform','fade'].includes(cfg.effect)?cfg.effect:'rise';
-  return {image:images[index],duration,effect,x:Math.max(0,Math.min(100,pending.x+(+cfg.offsetX||0))),y:Math.max(0,Math.min(100,pending.y+(+cfg.offsetY||0))),size:Math.max(2,Math.min(100,pending.size*(+cfg.scale||1))),sound:cfg.sound!==false,counter:!!cfg.counter};
+  return {image,duration,effect,x:Math.max(0,Math.min(100,pending.x+(+cfg.offsetX||0))),y:Math.max(0,Math.min(100,pending.y+(+cfg.offsetY||0))),size:Math.max(2,Math.min(100,pending.size*(+cfg.scale||1))),sound:cfg.sound!==false,counter:!!cfg.counter};
 }
 function completeHit(ok,reward){
   const pending=ui.pendingHit;
@@ -475,19 +592,21 @@ function completeHit(ok,reward){
   }else if(ui.questionsAnswered>=project.questions.length)return finish(false);
   ui.screen='game';ui.gameState='PLAYING';renderPreview();
 }
-function showReward(ok){
-  const reward=ok?pickReward(ui.pendingHit):null;
-  if(!reward)return completeHit(ok,null);
+function showReward(reward){
   ui.reward=reward;ui.screen='game';ui.gameState='REWARD';if(reward.counter)ui.rewardCount++;if(reward.sound)sound('reward');
-  renderPreview();later(()=>completeHit(ok,reward),reward.duration);
+  renderPreview();later(()=>completeHit(true,reward),reward.duration);
 }
 function checkAnswer(){
   const q=ui.question;if(!q||ui.gameState!=='QUESTION')return;
   let a=q.type==='input'?($('#answerInput')?.value||'').trim().toLowerCase():ui.selected;
   let ok=q.type==='input'?q.correct.some(x=>x.toLowerCase()===a):q.correct.length===a.length&&q.correct.every((x,i)=>q.type==='order'?x===a[i]:a.includes(x));
   ui.lastQuestionPoints=ok?Math.max(0,+q.points||0):0;if(ok)ui.score+=ui.lastQuestionPoints;else ui.lives--;
-  ui.questionsAnswered++;sound(ok?'correct':'wrong');ui.question=null;ui.selected=[];ui.screen=ok?'correct':'wrong';ui.gameState='FEEDBACK';renderPreview();
-  later(()=>showReward(ok),900);
+  ui.questionsAnswered++;ui.question=null;ui.selected=[];
+  const reward=ok?pickReward(ui.pendingHit):null;
+  if(!reward?.sound)sound(ok?'correct':'wrong');
+  if(reward)return showReward(reward);
+  ui.screen=ok?'correct':'wrong';ui.gameState='FEEDBACK';renderPreview();
+  later(()=>completeHit(ok,null),900);
 }
 function finish(lose=false){clearTimers();sound(lose?'lose':'win');ui.gameState=lose?'LOSE':'WIN';ui.screen=lose?'lose':'win';ui.active=[];ui.question=null;ui.pendingHit=null;ui.reward=null;ui.hammer=null;ui.fx=null;ui.hammerHeld=false;renderPreview()}
 let audioContext;
@@ -503,7 +622,7 @@ function questionDialog(i){const q=i>=0?clone(project.questions[i]):{id:crypto.r
  $('#overlay').innerHTML='';save();render()}}
 function projectDialog(){$('#overlay').innerHTML=`<div class="modal-layer"><div class="dialog"><div class="dialog-head"><h2>Проект</h2><button class="mini" data-close>×</button></div><div class="row"><button class="btn" id="newP">Новый проект</button><button class="btn" id="exportJ">Экспорт JSON</button><label class="btn" style="text-align:center">Импорт JSON<input hidden type="file" id="importJ" accept="application/json"></label></div></div></div>`;$('[data-close]').onclick=()=>$('#overlay').innerHTML='';$('#newP').onclick=()=>{project=clone(defaultProject);normalizeFeatureProject(project);featureStopPreview();ui.screen='title';save();render()};$('#exportJ').onclick=()=>downloadBlob(JSON.stringify(project,null,2),'bei-krota-project.json','application/json');$('#importJ').onchange=e=>{const r=new FileReader;r.onload=()=>{try{project=JSON.parse(r.result);normalizeFeatureProject(project);featureStopPreview();project.screens={...defaultProject.screens,...project.screens};ui.screen=project.screens.showTitle?'title':'game';save();render()}catch{toast('Не удалось прочитать проект')}};r.readAsText(e.target.files[0])}}
 async function exportDialog(){const student=studentSnapshot(project),compact=compactExports?await encodeCompactPayload(student):null,payload=compact||plainPayload(student),gameUrl=`https://galmizmaria-beep.github.io/krot/?mode=game&v=${BUILD_VERSION}#${compact?'z':'p'}=${payload}`,code=`<iframe src="${gameUrl}" frameborder="0" allow="autoplay; fullscreen" style="display:block;width:100%;height:100%;min-height:100%;border:0;margin:0;padding:0;overflow:hidden;"></iframe>`;$('#overlay').innerHTML=`<div class="modal-layer"><div class="dialog"><div class="dialog-head"><h2>${t('genially')}</h2><button class="mini" data-close>×</button></div><p class="label">Код скрыт и готов. Вставьте его в новый HTML-блок Genially и растяните блок на весь слайд.</p><div class="code-ready">✓ Код Genially готов к копированию</div><div class="row" style="margin-top:12px"><button class="btn primary" id="copyCode">Копировать код</button><button class="btn" id="previewCode">Предпросмотр</button><button class="btn" id="downGame">${t('download')}</button></div></div></div>`;$('[data-close]').onclick=()=>$('#overlay').innerHTML='';$('#copyCode').onclick=()=>navigator.clipboard.writeText(code).then(()=>toast('Код Genially скопирован'));$('#previewCode').onclick=()=>window.open(gameUrl,'_blank');$('#downGame').onclick=downloadHTML}
-function resumeDialog(){if(!savedRaw||embedded)return;$('#overlay').innerHTML=`<div class="modal-layer"><div class="dialog resume-dialog"><h2>Найдено автосохранение</h2><p>Продолжить работу с последними изменениями?</p><div class="row"><button class="btn primary" id="continueSaved">Продолжить дальше</button><button class="btn pink" id="deleteSaved">Удалить</button></div></div></div>`;$('#continueSaved').onclick=()=>{$('#overlay').innerHTML='';toast('Последние изменения восстановлены')};$('#deleteSaved').onclick=()=>{localStorage.removeItem('whackProject');location.reload()}}
+function resumeDialog(){if(!savedRaw||embedded)return;$('#overlay').innerHTML=`<div class="modal-layer"><div class="dialog resume-dialog"><h2>Найдено автосохранение</h2><p>Продолжить работу с последними изменениями?</p><div class="row"><button class="btn primary" id="continueSaved">Продолжить дальше</button><button class="btn pink" id="deleteSaved">Удалить</button></div></div></div>`;$('#continueSaved').onclick=()=>{$('#overlay').innerHTML='';toast('Последние изменения восстановлены')};$('#deleteSaved').onclick=()=>deleteAutosave().catch(()=>toast('Не удалось удалить автосохранение'))}
 // The player export reuses this exact built module, not a second implementation.
 function bytesBase64(bytes){let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(s)}
 function base64Bytes(text){const raw=atob(text),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);return bytes}
