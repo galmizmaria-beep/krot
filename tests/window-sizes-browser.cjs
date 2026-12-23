@@ -1,0 +1,36 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path');
+(async()=>{
+ const root=path.resolve(__dirname,'..'),base=process.env.KROT_URL||'http://127.0.0.1:8796/';
+ const {defaultProject}=await import('../src/defaults.js');
+ const original=process.env.KROT_PROJECT?JSON.parse(fs.readFileSync(process.env.KROT_PROJECT)):structuredClone(defaultProject);
+ delete original.design.windowSizes;
+ const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/tmp/chromium',headless:true,args:['--no-sandbox']});
+ const ctx=await b.newContext({viewport:{width:1440,height:940},acceptDownloads:true});
+ const errors=[];
+ function track(p){p.setDefaultTimeout(10000);p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());}
+ await ctx.route('https://raw.githubusercontent.com/galmizmaria-beep/krot/**',async r=>{let file=path.resolve(root,'assets',r.request().url().split('/').pop());if(fs.existsSync(file))await r.fulfill({path:file,headers:{'access-control-allow-origin':'*'}});else await r.abort()});
+ await ctx.route('https://galmizmaria-beep.github.io/krot/**',r=>r.fulfill({path:path.resolve(root,'index.html'),contentType:'text/html'}));
+ for(const u of ['https://cdn.jsdelivr.net/**','https://fonts.googleapis.com/**','https://fonts.gstatic.com/**'])await ctx.route(u,r=>r.abort());
+ const p=await ctx.newPage();track(p);await p.goto(base);
+ async function imp(j){await p.locator('[data-action=project]').click();await p.locator('#importJ').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(j))});await p.locator('#overlay .dialog').waitFor({state:'hidden'});await p.locator('[data-tab=screens]').click();}
+ async function size(p,name,width,height){let stage=await p.locator('#stage').boundingBox(),card=p.locator('[data-window="'+name+'"]');await card.waitFor();let box=await card.boundingBox();assert(Math.abs(box.width-stage.width*width/100)<3,name+' width expected '+width+'%, got '+box.width/stage.width*100);assert(Math.abs(box.height-stage.height*height/100)<3,name+' height expected '+height+'%, got '+box.height/stage.height*100);assert(Math.abs(box.x+box.width/2-stage.x-stage.width/2)<3,name+' off centre X');assert(Math.abs(box.y+box.height/2-stage.y-stage.height/2)<3,name+' off centre Y');}
+ async function slider(name,axis,v){const el=p.locator('[data-window-size="'+name+'.'+axis+'"]');await el.evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))},v);assert.equal(await p.locator('[data-window-value="'+name+'.'+axis+'"]').textContent(),v+'%')}
+ const desired={title:{width:64,height:79},question:{width:80,height:74},win:{width:68,height:70},lose:{width:58,height:62},timeout:{width:91,height:85}};
+ await imp(original);assert.equal(await p.locator('[data-window-size]').count(),10);assert.equal(await p.locator('[data-window-value]').filter({hasText:'Авто'}).count(),10);
+ for(let [name,s] of Object.entries(desired)){await slider(name,'width',s.width);await slider(name,'height',s.height);await size(p,name,s.width,s.height);console.log('PASS independent real preview',name)}
+ // Real keyboard range and resetting auto do not touch neighbouring values.
+ let el=p.locator('[data-window-size="win.width"]');await el.focus();await el.press('ArrowRight');assert.equal(await p.locator('[data-window-value="win.width"]').textContent(),'69%');await p.locator('[data-window-reset=win]').click();assert.equal(await p.locator('[data-window-value="win.width"]').textContent(),'Авто');assert.equal(await p.locator('[data-window-value="lose.width"]').textContent(),'58%');assert.equal(await p.locator('[data-window=win]').evaluate(e=>e.style.width),'');
+ await slider('win','width',68);await slider('win','height',70);await size(p,'win',68,70);
+ await p.waitForFunction(()=>document.querySelector('.save')?.textContent.includes('Сохранено'));await p.reload();await p.locator('#continueSaved').click();await p.locator('[data-tab=screens]').click();for(let [n,s] of Object.entries(desired)){await p.locator('[data-screen="'+n+'"]').click();await size(p,n,s.width,s.height)}console.log('PASS all dimensions restore');
+ await p.locator('[data-action=project]').click();const [download]=await Promise.all([p.waitForEvent('download'),p.locator('#exportJ').click()]);await download.saveAs('/tmp/window-size-roundtrip.json');const saved=JSON.parse(fs.readFileSync('/tmp/window-size-roundtrip.json'));assert.deepEqual(saved.design.windowSizes,desired);assert.deepEqual(saved.questions,original.questions);assert.deepEqual(saved.playfield,original.playfield);assert.deepEqual(saved.screens,original.screens);await p.locator('#overlay [data-close]').click();console.log('PASS JSON and all authored fields preserved');
+ // Small fixture: actual question, win, loss, expiration and an offline export.
+ const fixture=structuredClone(defaultProject);fixture.design.windowSizes=desired;fixture.screens.showTitle=true;fixture.game.duration=60;fixture.game.lives=1;fixture.playfield={mode:'free',objects:[{id:'one',name:'Egg',x:20,y:35,size:15,questionId:'q1',reward:null,after:'keep'}]};fixture.questions=[fixture.questions[0]];
+ await imp(fixture);await p.locator('[data-action=test]').click();await size(p,'title',64,79);await p.locator('[data-action=play]').click();await p.locator('[data-hit=one]').click();await size(p,'question',80,74);await p.locator('[data-answer="56"]').click();await p.locator('[data-action=check]').click();await size(p,'win',68,70);
+ await p.locator('[data-action=play]').click();await p.locator('[data-hit=one]').click();await p.locator('[data-answer="48"]').click();await p.locator('[data-action=check]').click();await size(p,'lose',58,62);
+ await p.locator('[data-action=test]').click();fixture.game.duration=1;await imp(fixture);await p.locator('[data-action=test]').click();await p.locator('[data-action=play]').click();await size(p,'timeout',91,85);assert.equal(await p.locator('[data-window=timeout] h2').textContent(),'Время закончилось');await p.locator('[data-action=test]').click();console.log('PASS actual title/task/win/loss/time outcomes');
+ await p.locator('[data-action=lighten]').click();await p.locator('.toast').filter({hasText:'Медиа сохранены'}).waitFor();
+ const [d]=await Promise.all([p.waitForEvent('download'),p.locator('[data-action=download]').click()]);const file='/tmp/krot-sized-game.html';await d.saveAs(file);
+ let offline=await b.newContext({offline:true,viewport:{width:760,height:440}});let st=await offline.newPage();track(st);await st.goto('file://'+file);await size(st,'title',64,79);await st.locator('[data-action=play]').click();await size(st,'timeout',91,85);console.log('PASS offline/mobile sizes');
+ await p.locator('[data-action=genially]').click();await p.locator('#previewCode').waitFor();let popupPromise=p.waitForEvent('popup');await p.locator('#previewCode').click();let popup=await popupPromise;track(popup);await size(popup,'title',64,79);await popup.locator('[data-action=play]').click();await size(popup,'timeout',91,85);console.log('PASS compressed player preview sizes');
+ assert.deepEqual(errors,[]);await b.close()
+})().catch(e=>{console.error(e.message);process.exit(1)});

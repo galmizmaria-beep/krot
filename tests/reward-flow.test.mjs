@@ -138,3 +138,15 @@ test('Pasting an image enables global rewards and a file upload can override one
   assert.equal(object.reward.images.length,2);
   assert.equal(ed.project.hitItem.reward.images.length,1);
 });
+
+test('Free-field timer expiration selects its own sized screen, without changing loss and win styles',async()=>{
+ const game=await runtime(),p=game.project;
+ p.game.duration=1;p.screens.showTitle=false;p.playfield.mode='free';
+ p.playfield.objects=[{id:'one',x:20,y:30,size:15,questionId:'q1',after:'keep',reward:null}];
+ p.design.windowSizes={title:{width:72,height:66},question:{width:60,height:70},win:{width:80,height:73},lose:{width:52,height:54},timeout:{width:91,height:84}};
+ game.startPlaying();game.fire(1000);
+ assert.equal(game.ui.gameState,'LOSE');assert.equal(game.ui.screen,'timeout');
+ assert.match(game.stageHTML(),/data-window="timeout"[^>]*width:91%;height:84%/);
+ assert.match(game.stageHTML(),/Время закончилось/);
+ game.ui.screen='lose';assert.match(game.stageHTML(),/data-window="lose"[^>]*width:52%;height:54%/);
+});

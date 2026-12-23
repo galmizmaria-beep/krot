@@ -63,3 +63,16 @@ test('Student export excludes inactive artwork without changing the editable pro
   assert.equal(holes.characters[2].image,original.characters[2].image);
   assert.equal(data.playfield.objects.length,1);
 });
+
+test('Window dimensions migrate without changing legacy layout, stay independent and clamp to the slide',()=>{
+ const data=clone(defaultProject);delete data.design.windowSizes;
+ normalize(data);
+ assert.deepEqual(JSON.parse(JSON.stringify(data.design.windowSizes)),defaultProject.design.windowSizes);
+ data.design.windowSizes={title:{width:80,height:70},question:{width:55,height:45},lose:{width:60,height:64},timeout:{width:1000,height:-1}};
+ normalize(data);
+ assert.equal(data.design.windowSizes.title.width,80);assert.equal(data.design.windowSizes.title.height,70);
+ assert.equal(data.design.windowSizes.question.width,55);assert.equal(data.design.windowSizes.lose.height,64);
+ assert.equal(data.design.windowSizes.timeout.width,96);assert.equal(data.design.windowSizes.timeout.height,30);
+ assert.equal(data.design.windowSizes.win.width,null);
+ data.design.windowSizes.timeout.width=42;assert.equal(data.design.windowSizes.lose.width,60);
+});

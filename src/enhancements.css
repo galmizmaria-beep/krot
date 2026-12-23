@@ -94,3 +94,10 @@ body[data-hole-style="neon"] .hole{background:radial-gradient(ellipse,#050313 15
 /* Keep the carried tool steady; only the actual strike animates. */
 .player-hammer:not(.striking){animation:none}
 .player-hammer.striking{pointer-events:none!important;cursor:default}
+
+/* Explicit window sizes leave the legacy auto dimensions intact by default. */
+.window-size-fields{margin:0 0 14px;padding:12px;border:1px solid #435078;border-radius:12px;background:#11182d}
+.window-size-control>span{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.window-size-control output{color:#d6caff;font-weight:800;font-variant-numeric:tabular-nums}
+.window-size-fields small{display:block;color:#aab4ce;font-size:11px;margin-top:8px;line-height:1.35}
+.stage [data-window]{max-width:96%;min-width:0;min-height:0}
