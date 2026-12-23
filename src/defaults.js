@@ -38,7 +38,7 @@ export const defaultProject = {
     {id:'q3',type:'multiple',text:'Выберите гласные буквы',options:['А','Б','О','Т'],correct:['А','О'],points:20},
     {id:'q4',type:'order',text:'Расставьте числа по возрастанию',options:['12','3','8','1'],correct:['1','3','8','12'],points:20}
   ],
-  screens:{subtitle:'Ударь крота и ответь на вопрос',instruction:'Попадай по кротам, отвечай на задания и не нажимай на бомбы!',playButton:'Начать игру',correctTitle:'Правильно!',wrongTitle:'Попробуй ещё раз',winTitle:'Отличная работа!',loseTitle:'Попробуй ещё раз!'},
+  screens:{showTitle:true,winImage:null,loseImage:null,subtitle:'Ударь крота и ответь на вопрос',instruction:'Попадай по кротам, отвечай на задания и не нажимай на бомбы!',playButton:'Начать игру',correctTitle:'Правильно!',wrongTitle:'Попробуй ещё раз',winTitle:'Отличная работа!',loseTitle:'Попробуй ещё раз!'},
   sounds:{enabled:true,volume:.6,spawn:true,hit:true,correct:true,wrong:true,win:true,lose:true},
   assets:[], integrations:{giphyApiKey:''}
 };

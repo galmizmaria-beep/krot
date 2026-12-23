@@ -20,3 +20,22 @@ body[data-hole-style="neon"] .hole{background:radial-gradient(ellipse,#050313 15
 .hole-resize{position:absolute;right:-8px;bottom:-8px;width:18px;height:18px;border:2px solid #071b0f;border-radius:50%;background:#44ef8b;cursor:nwse-resize;z-index:5;box-shadow:0 0 10px #44ef8b}.hole-delete{position:absolute;right:-9px;top:-9px;width:22px;height:22px;padding:0;border:2px solid #300;border-radius:50%;background:#ff3e62;color:#fff;font-weight:900;line-height:18px;cursor:pointer;z-index:6;box-shadow:0 3px 10px #0008}.hole.edit:has(.hole-resize){outline:2px dashed #8d75ff;outline-offset:4px}
 .mole-wrap.active-object,.embedded .mole-wrap.active-object{transform:translate(-50%,-50%)!important;aspect-ratio:1;overflow:hidden}.mole-wrap.active-object .mole.up{transform:none!important;width:100%;height:100%;display:grid;place-items:center}.mole-wrap.active-object .custom-art,.mole-wrap.active-object .game-sprite{width:100%;height:100%;object-fit:contain}
 .math-live-preview{min-height:72px;margin:0 0 14px;padding:14px;border:1px dashed #55dfd0;border-radius:11px;background:#0b1224;color:#fff;display:grid;place-items:center;text-align:center}.math-live-preview:empty:before{content:'Введите формулу в поле выше';color:#7782a4;font-size:11px}
+
+.title-check{display:flex;align-items:center;gap:9px;color:#e3e7fb;font-size:13px;font-weight:700;cursor:pointer;margin-bottom:16px}
+.title-check input{width:17px;height:17px;margin:0;accent-color:#8062f1;cursor:pointer}
+.image-field{margin:0 0 16px}
+.image-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.image-actions img{width:64px;height:54px;border-radius:8px;object-fit:contain;background:#0d1326}
+.image-actions .upload{flex:1;background:#0d1326;color:#c5cdec;font-weight:700}
+.image-actions .upload:hover,.image-field:focus-within .upload{border-color:#9c85ff}
+.image-field small{display:block;color:#a0abcf;font-size:11px;margin-top:6px}
+.image-field:focus{outline:2px solid #8062f1;outline-offset:4px;border-radius:6px}
+.image-actions .mini,.save.save-error{color:#ff95ae}
+.stage .title-screen,.stage .end-screen,.stage .question-modal{grid-template:100% / 100%;container-type:size}
+.stage .hero-card,.stage .question-card{max-height:94%;overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
+.game-image{display:block;width:auto;height:auto;max-width:100%;max-height:180px;max-height:min(32cqh,260px);object-fit:contain;margin:0 auto 14px}
+@container (height < 500px){
+  .question-card,.hero-card{padding:16px;width:90%}
+  .question-card h2{margin-bottom:10px}
+  .game-image{margin-bottom:10px}
+}
