@@ -174,7 +174,7 @@ const phraseTranslations={
 'Оформление':['Appearance','Apariencia'],'Вид игры':['Game style','Estilo del juego'],'Готовая тема':['Ready theme','Tema preparado'],'Цвета и форма':['Colors and shape','Colores y forma'],'Свой фон':['Custom background','Fondo propio'],'Игровое поле':['Game field','Campo de juego'],'Норы и фон':['Holes and background','Agujeros y fondo'],'Количество нор':['Number of holes','Número de agujeros'],'Масштаб фона':['Background sizing','Tamaño del fondo'],'Библиотека':['Library','Biblioteca'],'Персонажи и препятствия':['Characters and obstacles','Personajes y obstáculos'],'Выберите героя':['Choose a character','Elige personaje'],'Препятствия':['Obstacles','Obstáculos'],'Своя GIF-анимация':['Custom GIF animation','Animación GIF propia'],'Инструмент':['Tool','Herramienta'],'Предмет удара':['Hit item','Objeto de golpe'],'Выберите предмет':['Choose an item','Elige objeto'],'Анимация':['Animation','Animación'],'Динамика':['Gameplay timing','Dinámica'],'Режим':['Mode','Modo'],'Случайно':['Random','Aleatorio'],'Сценарий':['Timeline','Guion'],'Случайные появления':['Random appearances','Apariciones aleatorias'],'Учебный контент':['Learning content','Contenido educativo'],'Банк заданий':['Question bank','Banco de preguntas'],'Добавить задание':['Add question','Añadir pregunta'],'Тексты и оформление':['Text and appearance','Texto y apariencia'],'Все экраны игры':['All game screens','Todas las pantallas'],'Титульный экран':['Title screen','Portada'],'Окно задания':['Question window','Ventana de pregunta'],'Экран победы':['Victory screen','Pantalla de victoria'],'Экран поражения':['Defeat screen','Pantalla de derrota'],'Правила':['Rules','Reglas'],'Параметры игры':['Game settings','Ajustes del juego'],'Основное':['General','General'],'Игровой интерфейс':['Game interface','Interfaz del juego'],'Звуковые эффекты':['Sound effects','Efectos de sonido'],'Название игры':['Game title','Título del juego'],'Подзаголовок':['Subtitle','Subtítulo'],'Инструкция':['Instructions','Instrucciones'],'Название кнопки':['Button label','Texto del botón'],'Шрифт':['Font','Fuente'],'Размер заголовка':['Title size','Tamaño del título'],'Цвет текста':['Text color','Color del texto'],'Фон окна':['Window background','Fondo de ventana'],'Цвет рамки':['Border color','Color del borde'],'Свечение окна':['Window glow','Brillo de ventana'],'Цвет кнопки':['Button color','Color del botón'],'Текст кнопки':['Button text','Texto del botón'],'Свечение кнопки':['Button glow','Brillo del botón'],'Время игры, сек':['Game duration, sec','Duración, seg'],'Количество жизней':['Lives','Vidas'],'Очков для победы':['Points to win','Puntos para ganar'],'Показывать таймер':['Show timer','Mostrar temporizador'],'Показывать очки':['Show score','Mostrar puntos'],'Показывать жизни':['Show lives','Mostrar vidas'],'Пауза во время вопроса':['Pause during question','Pausa durante pregunta'],'Включить звук':['Enable sound','Activar sonido'],'Громкость':['Volume','Volumen'],'Появление':['Appearance','Aparición'],'Удар':['Hit','Golpe'],'Правильный ответ':['Correct answer','Respuesta correcta'],'Победа':['Victory','Victoria'],'Поражение':['Defeat','Derrota'],'Проверить звук':['Test sound','Probar sonido'],'Название':['Name','Nombre'],'Очки':['Points','Puntos'],'Масштаб':['Scale','Escala'],'Тип':['Type','Tipo'],'Обычный':['Normal','Normal'],'Бонус':['Bonus','Bonus'],'Опасный':['Dangerous','Peligroso'],'Размер':['Size','Tamaño'],'Длительность, мс':['Duration, ms','Duración, ms'],'Минимальный интервал, мс':['Minimum interval, ms','Intervalo mínimo, ms'],'Максимальный интервал, мс':['Maximum interval, ms','Intervalo máximo, ms'],'Видимость, мс':['Visible for, ms','Visible, ms'],'Одновременно':['At the same time','Simultáneos']};
 
 const clone=o=>JSON.parse(JSON.stringify(o));
-const BUILD_VERSION='2026.12.23.22';
+const BUILD_VERSION='2026.12.23.23';
 const ART=window.GAME_ART||{};
 const embedded=Boolean(window.KROT_EMBEDDED_PROJECT||window.KROT_PLAYER)||new URLSearchParams(location.search).get('mode')==='game';
 // Keep existing small saves readable. Switch to IndexedDB only after the
@@ -349,7 +349,7 @@ function featureRewardControls(r,scope){
   <button class="btn" data-feature-action="preview-reward" data-feature-scope="${id}" ${preview?'':'disabled'}>▶ Предпросмотр награды</button>`;
 }
 function featureFieldModePanel(){
-  return card('Режим игрового поля',`<div class="feature-mode-buttons">${[['holes','Лунки'],['hidden','Без лунок'],['free','Свободные предметы']].map(([mode,label])=>`<button class="btn ${project.playfield.mode===mode?'primary':''}" data-feature-action="mode" data-feature-mode="${mode}">${label}</button>`).join('')}</div><p class="library-status">${({holes:'Герои появляются в видимых лунках.',hidden:'Герои появляются в прежних точках, но в самой игре лунки скрыты.',free:'Предметы стоят на фоне. Игрок подводит инструмент удара к предмету и выполняет задание. При неверном ответе можно попробовать ещё раз.'})[project.playfield.mode]}</p>`);
+  return card('Режим игрового поля',`<div class="feature-mode-buttons">${[['holes','Лунки'],['hidden','Без лунок'],['free','Свободные предметы']].map(([mode,label])=>`<button class="btn ${project.playfield.mode===mode?'primary':''}" data-feature-action="mode" data-feature-mode="${mode}">${label}</button>`).join('')}</div><p class="library-status">${({holes:'Герои появляются в видимых лунках.',hidden:'Герои появляются в прежних точках, но в самой игре лунки скрыты.',free:'Предметы стоят на фоне. Игрок перетаскивает инструмент и отпускает над предметом, чтобы выполнить задание. При неверном ответе можно попробовать ещё раз.'})[project.playfield.mode]}</p>`);
 }
 function featureFreeObjectsPanel(){
   const o=featureSelected(),objects=project.playfield.objects;
@@ -676,29 +676,43 @@ function bindStageDrag(){document.querySelectorAll('[data-hole-delete]').forEach
 function bindHammerControl(){
   const hammer=$('[data-hammer-control]'),stage=$('#stage');
   if(!hammer||!stage||!ui.testing||ui.gameState!=='PLAYING')return;
-  let pointer=null;
+  let pointer=null,startX=0,startY=0,moved=false;
   const release=()=>{const id=pointer;pointer=null;ui.hammerHeld=false;hammer.classList.remove('held');if(id!==null&&hammer.hasPointerCapture?.(id))hammer.releasePointerCapture(id)};
+  // A pickup or cursor movement is never a strike. Only a genuine drag that
+  // ends on a live target can strike; tiny pickup jitter is ignored.
   const move=e=>{
     if(pointer!==e.pointerId||ui.gameState!=='PLAYING')return;
+    if(!moved&&Math.hypot(e.clientX-startX,e.clientY-startY)<6)return;
+    moved=true;
     const r=stage.getBoundingClientRect();
     ui.hammerCursor={x:Math.max(3,Math.min(97,(e.clientX-r.left)/r.width*100)),y:Math.max(8,Math.min(97,(e.clientY-r.top)/r.height*100))};
     hammer.style.left=ui.hammerCursor.x+'%';hammer.style.top=ui.hammerCursor.y+'%';
-    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
-    const padding=Math.max(42,r.width*.035);
-    // Prefer a target directly under the hammer, then the nearest edge within
-    // the same generous hit tolerance as the original holes mode.
-    const targets=[...stage.querySelectorAll('[data-hit]')].map(el=>{
-      const b=el.getBoundingClientRect(),dx=Math.max(b.left-e.clientX,0,e.clientX-b.right),dy=Math.max(b.top-e.clientY,0,e.clientY-b.bottom);
-      return {el,distance:Math.hypot(dx,dy),center:Math.hypot(e.clientX-(b.left+b.right)/2,e.clientY-(b.top+b.bottom)/2)};
-    }).filter(t=>t.distance<=padding).sort((a,b)=>a.distance-b.distance||a.center-b.center);
-    if(targets.length){release();hit(targets[0].el.dataset.hit,e)}
+  };
+  const dropTarget=e=>{
+    const r=stage.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return null;
+    // No proximity padding: releasing next to a target is a harmless drop.
+    // Prefer the nearest centre when the actual target bounds overlap.
+    return [...stage.querySelectorAll('[data-hit]')].map(el=>{
+      const b=el.getBoundingClientRect(),inside=e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom;
+      return {el,inside,center:Math.hypot(e.clientX-(b.left+b.right)/2,e.clientY-(b.top+b.bottom)/2)};
+    }).filter(t=>t.inside).sort((a,b)=>a.center-b.center)[0]?.el||null;
   };
   hammer.onpointerdown=e=>{
     if(pointer!==null||e.button!==0||ui.gameState!=='PLAYING')return;
-    e.preventDefault();pointer=e.pointerId;ui.hammerHeld=true;hammer.classList.add('held');hammer.setPointerCapture(pointer);
+    e.preventDefault();pointer=e.pointerId;startX=e.clientX;startY=e.clientY;moved=false;ui.hammerHeld=true;hammer.classList.add('held');hammer.setPointerCapture(pointer);
   };
   hammer.onpointermove=move;
-  hammer.onpointerup=e=>{if(pointer!==e.pointerId)return;move(e);if(pointer===null)return;release();renderPreview()};
+  hammer.onpointerup=e=>{
+    if(pointer!==e.pointerId)return;
+    e.preventDefault();move(e);
+    const target=moved&&ui.gameState==='PLAYING'?dropTarget(e):null;
+    release();
+    if(target)hit(target.dataset.hit,e);
+    // Expired targets may have been visible while pointer capture prevented a
+    // stage repaint. A missed or cancelled drop resumes the ordinary stage.
+    if(ui.gameState==='PLAYING')renderPreview();
+  };
   hammer.onpointercancel=e=>{if(pointer!==e.pointerId)return;release();renderPreview()};
   hammer.onlostpointercapture=()=>{if(pointer!==null){release();renderPreview()}};
 }

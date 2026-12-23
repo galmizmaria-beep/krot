@@ -2,7 +2,7 @@ import {defaultProject,holeLayouts} from './defaults.js';
 import {translations,languageNames,phraseTranslations} from './i18n.js';
 
 const clone=o=>JSON.parse(JSON.stringify(o));
-const BUILD_VERSION='2026.12.23.22';
+const BUILD_VERSION='2026.12.23.23';
 const ART=window.GAME_ART||{};
 const embedded=Boolean(window.KROT_EMBEDDED_PROJECT||window.KROT_PLAYER)||new URLSearchParams(location.search).get('mode')==='game';
 // Keep existing small saves readable. Switch to IndexedDB only after the
@@ -177,7 +177,7 @@ function featureRewardControls(r,scope){
   <button class="btn" data-feature-action="preview-reward" data-feature-scope="${id}" ${preview?'':'disabled'}>▶ Предпросмотр награды</button>`;
 }
 function featureFieldModePanel(){
-  return card('Режим игрового поля',`<div class="feature-mode-buttons">${[['holes','Лунки'],['hidden','Без лунок'],['free','Свободные предметы']].map(([mode,label])=>`<button class="btn ${project.playfield.mode===mode?'primary':''}" data-feature-action="mode" data-feature-mode="${mode}">${label}</button>`).join('')}</div><p class="library-status">${({holes:'Герои появляются в видимых лунках.',hidden:'Герои появляются в прежних точках, но в самой игре лунки скрыты.',free:'Предметы стоят на фоне. Игрок подводит инструмент удара к предмету и выполняет задание. При неверном ответе можно попробовать ещё раз.'})[project.playfield.mode]}</p>`);
+  return card('Режим игрового поля',`<div class="feature-mode-buttons">${[['holes','Лунки'],['hidden','Без лунок'],['free','Свободные предметы']].map(([mode,label])=>`<button class="btn ${project.playfield.mode===mode?'primary':''}" data-feature-action="mode" data-feature-mode="${mode}">${label}</button>`).join('')}</div><p class="library-status">${({holes:'Герои появляются в видимых лунках.',hidden:'Герои появляются в прежних точках, но в самой игре лунки скрыты.',free:'Предметы стоят на фоне. Игрок перетаскивает инструмент и отпускает над предметом, чтобы выполнить задание. При неверном ответе можно попробовать ещё раз.'})[project.playfield.mode]}</p>`);
 }
 function featureFreeObjectsPanel(){
   const o=featureSelected(),objects=project.playfield.objects;
@@ -504,29 +504,43 @@ function bindStageDrag(){document.querySelectorAll('[data-hole-delete]').forEach
 function bindHammerControl(){
   const hammer=$('[data-hammer-control]'),stage=$('#stage');
   if(!hammer||!stage||!ui.testing||ui.gameState!=='PLAYING')return;
-  let pointer=null;
+  let pointer=null,startX=0,startY=0,moved=false;
   const release=()=>{const id=pointer;pointer=null;ui.hammerHeld=false;hammer.classList.remove('held');if(id!==null&&hammer.hasPointerCapture?.(id))hammer.releasePointerCapture(id)};
+  // A pickup or cursor movement is never a strike. Only a genuine drag that
+  // ends on a live target can strike; tiny pickup jitter is ignored.
   const move=e=>{
     if(pointer!==e.pointerId||ui.gameState!=='PLAYING')return;
+    if(!moved&&Math.hypot(e.clientX-startX,e.clientY-startY)<6)return;
+    moved=true;
     const r=stage.getBoundingClientRect();
     ui.hammerCursor={x:Math.max(3,Math.min(97,(e.clientX-r.left)/r.width*100)),y:Math.max(8,Math.min(97,(e.clientY-r.top)/r.height*100))};
     hammer.style.left=ui.hammerCursor.x+'%';hammer.style.top=ui.hammerCursor.y+'%';
-    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
-    const padding=Math.max(42,r.width*.035);
-    // Prefer a target directly under the hammer, then the nearest edge within
-    // the same generous hit tolerance as the original holes mode.
-    const targets=[...stage.querySelectorAll('[data-hit]')].map(el=>{
-      const b=el.getBoundingClientRect(),dx=Math.max(b.left-e.clientX,0,e.clientX-b.right),dy=Math.max(b.top-e.clientY,0,e.clientY-b.bottom);
-      return {el,distance:Math.hypot(dx,dy),center:Math.hypot(e.clientX-(b.left+b.right)/2,e.clientY-(b.top+b.bottom)/2)};
-    }).filter(t=>t.distance<=padding).sort((a,b)=>a.distance-b.distance||a.center-b.center);
-    if(targets.length){release();hit(targets[0].el.dataset.hit,e)}
+  };
+  const dropTarget=e=>{
+    const r=stage.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return null;
+    // No proximity padding: releasing next to a target is a harmless drop.
+    // Prefer the nearest centre when the actual target bounds overlap.
+    return [...stage.querySelectorAll('[data-hit]')].map(el=>{
+      const b=el.getBoundingClientRect(),inside=e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom;
+      return {el,inside,center:Math.hypot(e.clientX-(b.left+b.right)/2,e.clientY-(b.top+b.bottom)/2)};
+    }).filter(t=>t.inside).sort((a,b)=>a.center-b.center)[0]?.el||null;
   };
   hammer.onpointerdown=e=>{
     if(pointer!==null||e.button!==0||ui.gameState!=='PLAYING')return;
-    e.preventDefault();pointer=e.pointerId;ui.hammerHeld=true;hammer.classList.add('held');hammer.setPointerCapture(pointer);
+    e.preventDefault();pointer=e.pointerId;startX=e.clientX;startY=e.clientY;moved=false;ui.hammerHeld=true;hammer.classList.add('held');hammer.setPointerCapture(pointer);
   };
   hammer.onpointermove=move;
-  hammer.onpointerup=e=>{if(pointer!==e.pointerId)return;move(e);if(pointer===null)return;release();renderPreview()};
+  hammer.onpointerup=e=>{
+    if(pointer!==e.pointerId)return;
+    e.preventDefault();move(e);
+    const target=moved&&ui.gameState==='PLAYING'?dropTarget(e):null;
+    release();
+    if(target)hit(target.dataset.hit,e);
+    // Expired targets may have been visible while pointer capture prevented a
+    // stage repaint. A missed or cancelled drop resumes the ordinary stage.
+    if(ui.gameState==='PLAYING')renderPreview();
+  };
   hammer.onpointercancel=e=>{if(pointer!==e.pointerId)return;release();renderPreview()};
   hammer.onlostpointercapture=()=>{if(pointer!==null){release();renderPreview()}};
 }
