@@ -39,3 +39,57 @@ body[data-hole-style="neon"] .hole{background:radial-gradient(ellipse,#050313 15
   .question-card h2{margin-bottom:10px}
   .game-image{margin-bottom:10px}
 }
+
+/* Hidden spawn markers appear only while authoring. Free objects use their own
+   hitboxes, with no hole, frame or character overlay in the playing state. */
+.hole.hidden-point{display:grid;place-items:center;outline:1px dashed #d1ebff;background:#172b4270!important;aspect-ratio:1.5;border-radius:12px!important}
+.hidden-point-label{display:grid;place-items:center;font-size:16px;font-weight:800;width:28px;height:28px;border-radius:50%;background:#172b42;color:#fff;pointer-events:none}
+.mole.up{border:0;background:transparent;padding:0;cursor:pointer}
+.free-target,.free-editor-object{position:absolute;transform:translate(-50%,-50%);aspect-ratio:1;display:grid;place-items:center;padding:0;border:0;background:transparent;color:#fff;z-index:5;overflow:visible}
+.free-target[data-hit]{cursor:pointer;touch-action:manipulation}
+.free-target[data-hit]:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.free-target[data-hit]:hover{filter:drop-shadow(0 0 7px #fff8)}
+.free-art{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.free-placeholder{font-size:clamp(20px,4.2vw,80px);filter:drop-shadow(0 3px 4px #0006);pointer-events:none}
+.free-opened{pointer-events:none}
+.free-editor-object{cursor:move;touch-action:none;outline:1px dashed #b3c9f0;background:#17243a28}
+.free-editor-object.selected{outline:2px dashed #44ef8b;z-index:25}
+.free-object-caption{position:absolute;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;top:100%;left:50%;transform:translateX(-50%);font-size:11px;color:#fff;background:#141a30e8;padding:3px 5px;border-radius:6px;pointer-events:none}
+.stage-reward{position:absolute;transform:translate(-50%,-50%);aspect-ratio:1;z-index:16;pointer-events:none;display:grid;place-items:center;isolation:isolate}
+.reward-art{width:100%;height:100%;display:grid;place-items:center;animation-duration:var(--reward-duration,1500ms);animation-fill-mode:both;animation-timing-function:ease-out}
+.reward-art img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 8px #0007)}
+.reward-hatch .reward-art{animation-name:rewardHatch}
+.reward-rise .reward-art{animation-name:rewardRise}
+.reward-flash .reward-art{animation-name:rewardFlash}
+.reward-transform .reward-art{animation-name:rewardTransform}
+.reward-fly .reward-art{animation-name:rewardFly}
+.reward-fade .reward-art{animation-name:rewardFade}
+@keyframes rewardHatch{0%{opacity:0;transform:scale(.3) rotate(-8deg);clip-path:inset(65% 0 0)}18%{transform:scale(.8) rotate(8deg)}34%{opacity:1;transform:scale(1.13) rotate(-4deg);clip-path:inset(0)}60%,100%{opacity:1;transform:scale(1)}}
+@keyframes rewardRise{0%{opacity:0;transform:translateY(60%) scale(.6)}45%{opacity:1;transform:translateY(-8%) scale(1.05)}70%,100%{opacity:1;transform:none}}
+@keyframes rewardFlash{0%{opacity:0;filter:brightness(6);transform:scale(.8)}20%{opacity:1;filter:brightness(4) drop-shadow(0 0 20px #fff);transform:scale(1.1)}56%,100%{opacity:1;filter:brightness(1);transform:none}}
+@keyframes rewardTransform{0%{opacity:0;transform:scale(.15) rotateY(180deg)}40%{opacity:1;transform:scale(1.15) rotateY(0)}62%,100%{opacity:1;transform:none}}
+@keyframes rewardFly{0%{opacity:0;transform:translateY(55%) rotate(-12deg) scale(.5)}20%{opacity:1}55%{transform:translateY(-35%) rotate(9deg) scale(1.1)}100%{opacity:1;transform:none}}
+@keyframes rewardFade{0%{opacity:0;filter:blur(10px)}55%,100%{opacity:1;filter:blur(0)}}
+.reward-counter{position:absolute;right:12px;bottom:12px;z-index:12;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.reward-art{animation:none!important}}
+.free-hit{pointer-events:none;overflow:visible}
+.free-hit-art{width:100%;height:100%;display:grid;place-items:center;pointer-events:none;transform:none!important}
+/* Reward and free-object editor controls (not used by student runtime). */
+.feature-mode-buttons{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.feature-mode-buttons .btn{flex:1 1 31%;padding:9px 5px}
+.feature-check{display:flex;align-items:center;gap:10px;font-size:12px;color:#dce1f6;margin:11px 0}.feature-check input{width:17px;height:17px;accent-color:#927bff;flex:none}
+.feature-image-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:9px 0}.feature-image{position:relative;display:grid;place-items:center;aspect-ratio:1;border:1px solid #435078;border-radius:8px;background:repeating-conic-gradient(#182039 0 25%,#10162a 0 50%) 50%/14px 14px}.feature-image img{width:100%;height:100%;min-height:0;object-fit:contain}.feature-image .mini{position:absolute;right:2px;top:2px;padding:2px 6px;background:#351728;color:white}
+.feature-object-list{display:flex;flex-direction:column;gap:6px;max-height:210px;overflow:auto;margin:8px 0}.feature-object-list .btn{display:flex;align-items:center;gap:8px;width:100%;text-align:left}.feature-object-list img{width:30px;height:30px;object-fit:contain;flex:none}.feature-object-list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.feature-object-image{display:grid;place-items:center;width:100%;height:90px;border:1px dashed #435078;border-radius:10px;background:repeating-conic-gradient(#182039 0 25%,#10162a 0 50%) 50%/16px 16px;font-size:42px;margin-bottom:9px}.feature-object-image img{max-width:100%;height:86px;object-fit:contain}.feature-object-image+.upload{margin-bottom:8px}
+[data-free-object]{touch-action:none;cursor:move}.feature-selected[data-free-object]{outline:2px dashed #44ef8b;outline-offset:3px}
+.feature-reward-preview{position:absolute;pointer-events:none;z-index:29;aspect-ratio:1;transform:translate(-50%,-50%);animation-duration:var(--feature-duration,1500ms);animation-fill-mode:both;display:grid;place-items:center}.feature-reward-preview img{max-width:100%;max-height:100%;object-fit:contain}
+.feature-reward-hatch{animation-name:featureHatch}.feature-reward-rise{animation-name:featureRise}.feature-reward-flash{animation-name:featureFlash}.feature-reward-fly{animation-name:featureFly}.feature-reward-transform{animation-name:featureTransform}.feature-reward-fade{animation-name:featureFade}
+@keyframes featureHatch{0%{transform:translate(-50%,-50%) scale(.1);opacity:0}25%{transform:translate(-50%,-50%) rotate(-12deg) scale(.8);opacity:1}50%{transform:translate(-50%,-50%) rotate(9deg) scale(1.13)}75%,100%{transform:translate(-50%,-50%) scale(1)}}
+@keyframes featureRise{0%{transform:translate(-50%,25%) scale(.7);opacity:0}42%,100%{transform:translate(-50%,-50%) scale(1);opacity:1}}
+@keyframes featureFlash{0%{opacity:0;filter:brightness(6)}20%{opacity:1;filter:brightness(3)}40%,100%{opacity:1;filter:brightness(1)}}
+@keyframes featureFly{0%{transform:translate(-50%,-30%) scale(.5);opacity:0}30%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-150%) scale(.85);opacity:0}}
+@keyframes featureTransform{0%{transform:translate(-50%,-50%) rotate(-180deg) scale(.1);filter:blur(8px);opacity:0}50%,100%{transform:translate(-50%,-50%) rotate(0) scale(1);filter:blur(0);opacity:1}}
+@keyframes featureFade{0%{opacity:0}45%,100%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.feature-reward-preview{animation:none}}
+.game-hud:has(.free-progress){flex-wrap:wrap;row-gap:4px;pointer-events:none}
+.free-progress{white-space:nowrap}
+@media(max-width:600px){.game-hud:has(.free-progress){top:6px;left:6px;right:6px;column-gap:4px}.game-hud:has(.free-progress) .hud-pill{font-size:clamp(10px,2.4vw,14px)!important;padding:4px 7px!important}}

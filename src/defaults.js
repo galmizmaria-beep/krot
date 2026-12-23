@@ -27,7 +27,8 @@ export const defaultProject = {
     {id:'frog',name:'Лягушка',emoji:'🐸',artIndex:1,kind:'bonus',points:20,scale:1},
     {id:'bomb',name:'Бомба',emoji:'💣',toolArtIndex:0,kind:'danger',points:-10,scale:1}
   ],
-  hitItem:{name:'Молоток',emoji:'🔨',toolArtIndex:3,size:70,duration:360,exitAnimation:'sink'},
+  hitItem:{name:'Молоток',emoji:'🔨',toolArtIndex:3,size:70,duration:360,exitAnimation:'sink',reward:{enabled:false,images:[],selection:'ordered',effect:'rise',duration:1500,scale:1,offsetX:0,offsetY:0,sound:true,counter:false}},
+  playfield:{mode:'holes',objects:[]},
   editorLayout:{hero:{x:50,y:72,size:14},danger:{x:50,y:72,size:14},hammer:{x:75,y:62,size:22}},
   objectOffsets:{hero:{x:0,y:0},danger:{x:0,y:0}},
   spawnSettings:{mode:'random',minInterval:900,maxInterval:1700,visibleFor:1600,maxActive:2},
