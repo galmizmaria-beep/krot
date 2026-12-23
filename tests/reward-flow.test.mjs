@@ -150,3 +150,19 @@ test('Free-field timer expiration selects its own sized screen, without changing
  assert.match(game.stageHTML(),/Время закончилось/);
  game.ui.screen='lose';assert.match(game.stageHTML(),/data-window="lose"[^>]*width:52%;height:54%/);
 });
+
+test('Non-game previews render scenery without authoring handles, preserving selection on return',async()=>{
+ const game=await runtime(),p=game.project,ui=game.ui;
+ p.playfield.mode='free';p.playfield.objects=[{id:'one',name:'Яйцо',image:'egg.png',x:20,y:33,size:15,after:'keep',reward:null}];ui.freeObjectId='one';
+ ui.screen='game';assert.match(game.stageHTML(),/free-editor-object selected/);assert.match(game.stageHTML(),/data-free-resize/);
+ for(const screen of ['question','correct','wrong','hud']){
+  ui.screen=screen;const html=game.stageHTML();assert.match(html,/free-preview-object/);assert.doesNotMatch(html,/data-free-object|data-free-resize|selection-box|free-object-caption/);
+ }
+ assert.equal(ui.freeObjectId,'one');assert.equal(p.playfield.objects[0].x,20);
+ ui.screen='game';assert.match(game.stageHTML(),/free-editor-object selected/);
+ p.playfield.mode='hidden';ui.objectTool='holes';ui.screen='game';assert.match(game.stageHTML(),/hidden-point-label/);
+ ui.screen='question';assert.doesNotMatch(game.stageHTML(),/hidden-point-label|data-hole-resize|data-hole-delete/);
+ p.playfield.mode='holes';assert.match(game.stageHTML(),/hole-image/);assert.doesNotMatch(game.stageHTML(),/hole edit|data-hole-resize|data-hole-delete/);
+ ui.objectTool='danger';assert.doesNotMatch(game.stageHTML(),/selection-box/);
+ ui.screen='game';assert.match(game.stageHTML(),/selection-box/);
+});

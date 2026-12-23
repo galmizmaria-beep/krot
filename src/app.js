@@ -2,7 +2,7 @@ import {defaultProject,holeLayouts} from './defaults.js';
 import {translations,languageNames,phraseTranslations} from './i18n.js';
 
 const clone=o=>JSON.parse(JSON.stringify(o));
-const BUILD_VERSION='2026.12.23.24';
+const BUILD_VERSION='2026.12.23.25';
 const ART=window.GAME_ART||{};
 const embedded=Boolean(window.KROT_EMBEDDED_PROJECT||window.KROT_PLAYER)||new URLSearchParams(location.search).get('mode')==='game';
 // Keep existing small saves readable. Switch to IndexedDB only after the
@@ -366,7 +366,7 @@ function hudStyle(kind){const h=project.design.hud,b=h[kind+'Border']||h.border;
 function stageHTML(){if(ui.screen==='title'||(ui.testing&&ui.gameState==='TITLE'))return titleHTML();if(['win','lose','timeout'].includes(ui.screen)||['WIN','LOSE'].includes(ui.gameState))return endHTML(ui.screen==='lose'||ui.gameState==='LOSE',ui.screen==='timeout');if(!ui.testing)ui.question=ui.screen==='question'?(project.questions.find(q=>q.id===ui.previewQuestionId)||project.questions[0]):null;const shownHammer=ui.hammer||(ui.testing&&ui.gameState==='PLAYING'?ui.hammerCursor:null),selection=!ui.testing&&ui.screen==='game'?(ui.tab==='hammer'?selectionHTML('hammer',project.hitItem):fieldMode()!=='free'&&ui.objectTool==='hero'?selectionHTML('hero',project.characters[0]):''):'';return `<div class="game-hud">${project.game.showTimer?`<div class="hud-pill" style="${hudStyle('timer')}">⏱ ${fmt(ui.testing?ui.time:23)}</div>`:''}${project.game.showScore?`<div class="hud-pill" style="${hudStyle('score')}">⭐ ${ui.testing?ui.score:40}</div>`:''}${project.game.showLives?`<div class="hud-pill" style="${hudStyle('lives')}">${project.game.lifeIcon} ${ui.testing?ui.lives:project.game.lives}</div>`:''}${freeProgressHTML()}</div>${playfieldHTML()}${rewardHTML()}${rewardCounterHTML()}${selection}${ui.question||ui.screen==='question'?questionHTML():''}${ui.screen==='correct'?feedbackHTML(true):''}${ui.screen==='wrong'?feedbackHTML(false):''}${ui.fx?`<div class="hit-fx" style="left:${ui.fx.x}%;top:${ui.fx.y}%">${ui.fx.text}</div>`:''}${shownHammer?`<div class="hammer player-hammer ${ui.hammerHeld?'held':''} ${ui.hammer?'striking':''}" data-hammer-control style="left:${shownHammer.x}%;top:${shownHammer.y}%;width:${Math.max(7,Math.min(40,project.hitItem.size/8))}%">${visual(project.hitItem)}</div>`:''}`}
 function selectionHTML(kind,item){const p=project.editorLayout[kind],preview=kind==='hero'&&ui.heroAnimationPreview?` preview-exit-${project.hitItem.exitAnimation}`:'';return `<div class="selection-box" data-selection="${kind}" style="left:${p.x}%;top:${p.y}%;width:${p.size}%"><div class="selection-art${preview}">${visual(item)}</div><i class="resize-handle" data-resize="${kind}"></i></div>`}
 function visual(c){if(c.image)return `<img src="${c.image}" class="custom-art" onerror="this.onerror=null;this.src='${ART.premiumMole||''}'">`;if(c===project.hitItem&&ART.premiumHammer)return `<img src="${ART.premiumHammer}" class="custom-art">`;if(c.id==='mole'&&ART.premiumMole)return `<img src="${ART.premiumMole}" class="custom-art">`;if(c.toolArtIndex!==undefined&&ART.tools)return `<span class="game-sprite" style="${atlasStyle('tools',c.toolArtIndex)}"></span>`;if(c.artIndex!==undefined&&ART.characters)return `<span class="game-sprite" style="${atlasStyle('characters',c.artIndex)}"></span>`;return c.emoji||'🎭'}
-function moleAt(i,h){const a=ui.active.find(x=>x.hole===i);if(!a&&!ui.testing){if(ui.objectTool==='hero'||ui.objectTool==='holes'||ui.tab==='hammer'||i!==Math.min(1,project.holes.length-1))return'';const c=project.characters.find(x=>x.kind==='danger')||project.characters[2];if(ui.objectTool==='danger')return selectionHTML('danger',c);return''}if(!a)return'';const c=project.characters.find(x=>x.id===a.char),kind=c.kind==='danger'?'danger':'hero',off=project.objectOffsets[kind]||{x:0,y:0},layout=project.editorLayout[kind]||{size:14};return `<div class="mole-wrap active-object" data-object-kind="${kind}" style="left:${h.x+off.x}%;top:${h.y+off.y}%;width:${layout.size}%;"><button type="button" class="mole up ${a.hit?'hit exit-'+project.hitItem.exitAnimation:''}" data-hit="${a.id}" style="--exit-duration:${project.hitItem.duration}ms">${visual(c)}</button></div>`}
+function moleAt(i,h){const a=ui.active.find(x=>x.hole===i);if(!a&&!ui.testing){if(ui.screen!=='game'||ui.objectTool==='hero'||ui.objectTool==='holes'||ui.tab==='hammer'||i!==Math.min(1,project.holes.length-1))return'';const c=project.characters.find(x=>x.kind==='danger')||project.characters[2];if(ui.objectTool==='danger')return selectionHTML('danger',c);return''}if(!a)return'';const c=project.characters.find(x=>x.id===a.char),kind=c.kind==='danger'?'danger':'hero',off=project.objectOffsets[kind]||{x:0,y:0},layout=project.editorLayout[kind]||{size:14};return `<div class="mole-wrap active-object" data-object-kind="${kind}" style="left:${h.x+off.x}%;top:${h.y+off.y}%;width:${layout.size}%;"><button type="button" class="mole up ${a.hit?'hit exit-'+project.hitItem.exitAnimation:''}" data-hit="${a.id}" style="--exit-duration:${project.hitItem.duration}ms">${visual(c)}</button></div>`}
 // Scene layout and reward visual are shared by editor test and the student iframe.
 function fieldMode(){return ['hidden','free'].includes(project.playfield?.mode)?project.playfield.mode:'holes'}
 function freeObjects(){return Array.isArray(project.playfield?.objects)?project.playfield.objects:[]}
@@ -376,6 +376,9 @@ function freeFieldHTML(){
   const editor=!ui.testing,opened=ui.opened||{};
   return freeObjects().map((obj,i)=>{
     const done=opened[obj.id],sel=ui.freeObjectId===obj.id,hit=ui.pendingHit?.object?.id===obj.id,position='left:'+obj.x+'%;top:'+obj.y+'%;width:'+obj.size+'%';
+    // Other screen previews show the real scene behind the modal, not the
+    // actively selected editor object's high-z-index frame or drag handle.
+    if(editor&&ui.screen!=='game')return '<div class="free-target free-preview-object" aria-hidden="true" style="'+position+'">'+freeObjectArt(obj)+'</div>';
     if(editor)return '<div class="free-editor-object '+(sel?'selected':'')+'" data-free-object="'+esc(obj.id)+'" style="'+position+'" aria-label="'+esc(obj.name||'Предмет '+(i+1))+'">'+freeObjectArt(obj)+'<span class="free-object-caption">'+esc(obj.name||'Предмет '+(i+1))+'</span>'+(sel?'<i class="resize-handle" data-free-resize></i>':'')+'</div>';
     if(hit&&ui.gameState==='HIT')return '<div class="free-target free-hit" style="'+position+';--exit-duration:'+project.hitItem.duration+'ms"><div class="free-hit-art mole up hit exit-'+esc(project.hitItem.exitAnimation)+'">'+freeObjectArt(obj)+'</div></div>';
     if(hit||done&&obj.after!=='keep')return '';
@@ -385,10 +388,10 @@ function freeFieldHTML(){
 }
 function playfieldHTML(){
   if(fieldMode()==='free')return freeFieldHTML();
-  const hidden=fieldMode()==='hidden';
+  const hidden=fieldMode()==='hidden',editing=!ui.testing&&ui.screen==='game';
   return project.holes.map((h,i)=>{
-    const controls=!ui.testing&&ui.objectTool==='holes'?'<i class="hole-resize" data-hole-resize></i><button class="hole-delete" data-hole-delete="'+i+'" title="'+(hidden?'Удалить точку':'Удалить лунку')+'">×</button>':'';
-    const hole=hidden&&ui.testing?'':'<div class="hole '+(!ui.testing?'edit ':'')+(hidden?'hidden-point':'')+'" data-hole="'+i+'" style="left:'+h.x+'%;top:'+h.y+'%;width:'+(h.size||16)+'%">'+(hidden?'<span class="hidden-point-label">'+(i+1)+'</span>':'<img class="hole-image" src="'+esc(holeAsset(project.design.holeStyle))+'" alt="">')+controls+'</div>';
+    const controls=editing&&ui.objectTool==='holes'?'<i class="hole-resize" data-hole-resize></i><button class="hole-delete" data-hole-delete="'+i+'" title="'+(hidden?'Удалить точку':'Удалить лунку')+'">×</button>':'';
+    const hole=hidden&&!editing?'':'<div class="hole '+(editing?'edit ':'')+(hidden?'hidden-point':'')+'" data-hole="'+i+'" style="left:'+h.x+'%;top:'+h.y+'%;width:'+(h.size||16)+'%">'+(hidden?'<span class="hidden-point-label">'+(i+1)+'</span>':'<img class="hole-image" src="'+esc(holeAsset(project.design.holeStyle))+'" alt="">')+controls+'</div>';
     return hole+moleAt(i,h);
   }).join('');
 }

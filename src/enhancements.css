@@ -101,3 +101,6 @@ body[data-hole-style="neon"] .hole{background:radial-gradient(ellipse,#050313 15
 .window-size-control output{color:#d6caff;font-weight:800;font-variant-numeric:tabular-nums}
 .window-size-fields small{display:block;color:#aab4ce;font-size:11px;margin-top:8px;line-height:1.35}
 .stage [data-window]{max-width:96%;min-width:0;min-height:0}
+
+/* Non-game previews retain the scene as scenery, with no editor hitboxes. */
+.free-preview-object{pointer-events:none;cursor:default}
