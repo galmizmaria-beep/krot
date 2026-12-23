@@ -85,8 +85,8 @@ for(const mode of ['holes','hidden'])test(mode+' uses the hit position including
   project.spawnSettings.mode='timeline';project.spawnTimeline=[];
   project.objectOffsets.hero={x:3,y:-5};
   Object.assign(project.hitItem.reward,{enabled:true,images:['reward.png']});
-  game.startPlaying();game.spawn(0,'mole');game.hit(ui.active[0].id);game.fire(project.hitItem.duration);
-  assert.match(game.stageHTML(),/--target-x:23cqw;--target-y:27cqh/);
+  game.startPlaying();assert.match(game.stageHTML(),/data-hammer-control/);game.spawn(0,'mole');game.hit(ui.active[0].id);game.fire(project.hitItem.duration);
+  assert.match(game.stageHTML(),/class="question-modal"/);assert.doesNotMatch(game.stageHTML(),/at-target|--target-x/);
   ui.selected=['56'];game.checkAnswer();
   assert.equal(ui.gameState,'REWARD');
   assert.match(game.stageHTML(),/stage-reward reward-rise.*left:23%;top:27%;.*reward.png/);
@@ -105,7 +105,7 @@ test('Free target retries, swaps once and stays open in editor, HTML and compres
   ed.startPlaying();
   for(const game of [ed,await runtime({html}),await runtime({hash,player:true})]){
     const {ui}=game;
-    game.hit('one');game.fire(360);assert.match(game.stageHTML(),/--target-x:89cqw;--target-y:12cqh/);
+    assert.match(game.stageHTML(),/data-hammer-control/);game.hit('one');game.fire(360);assert.match(game.stageHTML(),/class="question-modal"/);assert.doesNotMatch(game.stageHTML(),/at-target|--target-x/);
     ui.selected=['48'];game.checkAnswer();assert.equal(ui.reward,null);game.fire(900);
     assert.match(game.stageHTML(),/data-hit="one"/);
     game.hit('one');game.fire(360);ui.selected=['56'];game.checkAnswer();
